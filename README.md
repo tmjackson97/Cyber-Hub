@@ -7,7 +7,7 @@ CVE Watch is a local vulnerability research dashboard. It indexes public NVD dat
 Requirements are Ubuntu 24.04 or another Linux system with Python 3.12+, SQLite compiled with FTS5, and network access for the public vulnerability feeds. No Python packages are required for the core application.
 
 ```sh
-git clone https://github.com/<your-user>/cve-watch.git
+git clone https://github.com/tmjackson97/cve-watch.git
 cd cve-watch
 python3 dev.py
 ```

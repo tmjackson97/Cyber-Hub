@@ -1,0 +1,14 @@
+
+# Local CVE Watch state
+.env
+.env.*
+*.db
+*.db-*
+*.sqlite*
+*.pem
+*.key
+*.log
+__pycache__/
+*.pyc
+.venv/
+backups/

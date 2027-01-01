@@ -29,7 +29,7 @@ class DailyBriefingTests(unittest.TestCase):
     def test_navigation_and_category_units(self):
         from ui import NAV
         self.assertEqual([item[0] for item in NAV],['Home','News Feed','CVE Explorer','Threat Intelligence',
-            'Watchlists','CVE Library','Reports','Settings'])
+            'Watchlists','Reports','Settings'])
         self.assertIn('Shodan exposure monitoring',app.render('/threats'))
         self.assertIn('/settings/integrations',app.render('/threats'))
         self.assertIn('Local AI',app.render('/settings/local-ai'))
@@ -79,7 +79,7 @@ class DailyBriefingTests(unittest.TestCase):
             self.assertFalse(daily_briefing.request())
             self.assertEqual(model.call_count,1)
             self.assertEqual(len(app.briefing_history()),1)
-            self.assertIn('Priority [1].',app.saved_briefings())
+            self.assertIn('Priority [1].',app.render('/watchlists?view=news&kind=briefings'))
 
     def test_local_inference_failure_is_retryable(self):
         with patch.object(daily_briefing,'has_evidence',return_value=True),patch.object(app,'generate_briefing',side_effect=RuntimeError('Ollama is unreachable')):

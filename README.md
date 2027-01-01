@@ -30,7 +30,7 @@ Each installation creates its own SQLite database at `data/watch.sqlite3` by def
 - **Home** shows priority items, recent vulnerability activity, watchlist matches, trending topics, and source health.
 - **News Feed** opens with all dates selected and newest articles first. Filter by publisher or category, bookmark a story, or follow its link to the original publication.
 - **CVE Explorer** searches the local index. Open a record for affected products, severity, known exploitation status, and remediation evidence when available. Check the linked vendor guidance before acting.
-- **Watchlists** let you choose what to monitor. **CVE Library** holds bookmarked CVEs and articles, saved article analyses, and completed briefings.
+- **Watchlists** opens on **Watchlist matches** for the topics you monitor. **Saved CVEs** holds your bookmarked vulnerability reports. **Saved news** includes bookmarked articles, saved analyses, and briefings with export links. Existing bookmarks and saved items appear here automatically.
 - **Settings → Source Management** lets you enable, test, and refresh feeds. Enabled feeds refresh every 30 minutes by default while Cyber Hub runs. Previously collected articles remain readable if a source is offline. See the [publisher coverage report](docs/NEWS_SOURCE_VALIDATION.md).
 
 ## Optional local AI

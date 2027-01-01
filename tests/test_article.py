@@ -195,7 +195,7 @@ class ArticleTests(unittest.TestCase):
             for _ in range(2):
                 self.assertTrue(self.post('article/save',id=1,token=answer['token'])['ok'])
             self.assertIn('error',self.post('article/save',id=2,token=answer['token']))
-            self.assertIn('Analysis &lt;script&gt;',app.library_page({'type':['summaries']}))
+            self.assertIn('Analysis &lt;script&gt;',app.render('/watchlists?view=news&kind=summaries'))
             self.assertTrue(self.post('article/clear')['ok'])
             self.assertEqual(reader.cache.size,0)
             self.assertIn('error',self.post('article/save',id=1,token=answer['token']))
@@ -261,12 +261,12 @@ class ArticleTests(unittest.TestCase):
         self.assertEqual(storage.notebook(c),('HIDDEN NOTE','old','Reviewed','Verified'))
         app.persist_briefing('24h','model','id','Saved daily briefing',[])
         news.mark(1,bookmark=True)
-        self.assertIn('Saved daily briefing',app.library_page({}))
-        self.assertIn('Sample article',app.library_page({}))
-        self.assertIn(c,app.library_page({}))
+        self.assertIn('Saved daily briefing',app.render('/watchlists?view=news&kind=briefings'))
+        self.assertIn('Sample article',app.render('/watchlists?view=news'))
+        self.assertIn(c,app.render('/watchlists?view=cves'))
         self.assertNotIn('Saved daily briefing',app.reports_page())
         self.assertIn('when provider integrations become available',app.reports_page())
-        for url in ['/library','/saved','/reports','/news','/search?q=HIDDEN','/settings/sources']:
+        for url in ['/watchlists?view=news','/watchlists?view=cves','/reports','/news','/search?q=HIDDEN','/settings/sources']:
             html = app.render(url)
             self.assertNotRegex(html,r'(?i)notebook|HIDDEN NOTE|#notes|data-theme|prefers-color-scheme|id="theme"')
             self.assertIn('name="color-scheme" content="dark"',html)
@@ -275,3 +275,48 @@ class ArticleTests(unittest.TestCase):
         for icon in icons:
             for attr in ('width="20"','height="20"','stroke-width="1.75"','stroke="currentColor"'):
                 self.assertIn(attr,icon)
+
+    def test_legacy_saved_items_routes_and_export_compatibility(self):
+        def get(path):
+            sock = Mock()
+            sock.makefile.return_value = BytesIO(
+                f'GET {path} HTTP/1.0\r\nHost: {app.address}\r\n\r\n'.encode())
+            app.Handler(sock, ('127.0.0.1', 1), None)
+            response = b''.join(call.args[0] for call in sock.sendall.call_args_list)
+            return response.split(b'\r\n\r\n', 1)
+
+        cve = 'CVE-2020-1234'
+        storage.save(cve, 'Private legacy note')
+        news.mark(1, bookmark=True)
+        ident = app.persist_briefing('24h', 'local', 'hash', 'Legacy briefing text', [])
+        with storage.connect() as db:
+            db.execute('INSERT INTO saved_news_analysis VALUES(?,?,?,?,?,?,?,?,?,?)',
+                       (9,'legacy-token','Legacy analysis','Publisher',URL,'summary',
+                        'local','excerpt','Saved analysis text',1234))
+        tables = ('saved', 'news_articles', 'saved_news_analysis', 'briefings')
+        def snapshot():
+            with storage.connect() as db:
+                return [db.execute('SELECT * FROM '+table+' ORDER BY id').fetchall() for table in tables]
+        before = snapshot()
+        storage.init()
+        for _ in range(2):
+            for query, expected in [('view=cves', cve), ('view=news', 'Sample article'),
+                                    ('view=news&kind=summaries', 'Saved analysis text'),
+                                    ('view=news&kind=briefings', 'Legacy briefing text')]:
+                headers, body = get('/watchlists?'+query)
+                self.assertIn(b'200 OK', headers)
+                self.assertIn(expected.encode(), body)
+                self.assertNotIn(b'Private legacy note', body)
+                self.assertNotIn(b'CVE Library', body)
+        for path in ['/library','/library?type=all','/saved']:
+            self.assertIn(b'404', get(path)[0])
+        for path, marker in [(f'/export?id={cve}&format=md', b'Private legacy note'),
+                             (f'/export?id={cve}&format=pdf', b'%PDF'),
+                             (f'/briefing/export?id={ident}&format=md', b'Legacy briefing text'),
+                             (f'/briefing/export?id={ident}&format=pdf', b'%PDF'),
+                             (f'/briefing/export?id={ident}&format=html', b'Legacy briefing text')]:
+            headers, body = get(path)
+            self.assertIn(b'200 OK', headers)
+            self.assertIn(b'attachment;', headers)
+            self.assertIn(marker, body)
+        self.assertEqual(snapshot(), before)

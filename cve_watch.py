@@ -872,7 +872,7 @@ def briefing_page(args):
       <label>Through<input type="date" name="end" value="{escape(end)}"></label><button>Choose period</button></form>
       <form id="generate-briefing"><input type="hidden" name="period" value="{escape(period)}">
       <input type="hidden" name="start" value="{escape(start)}"><input type="hidden" name="end" value="{escape(end)}">
-      <button>Generate Daily Briefing and save to CVE Library · {escape(label)}</button><a href="/library?type=briefings">Saved briefings and exports</a></form>
+      <button>Generate Daily Briefing and save to Watchlists · {escape(label)}</button><a href="/watchlists?view=news&amp;kind=briefings">Saved briefings and exports</a></form>
       <div id="briefing-result" role="status"></div>
       <details><summary>Current evidence · {len(refs)} sources</summary><ol>{citations}</ol></details></article>'''
 
@@ -925,10 +925,10 @@ def persist_briefing(period,model,digest,text,citations,replace=False):
                           (period,model,digest)).fetchone()[0]
 
 
-def briefing_history(limit=50):
+def briefing_history(limit=50,offset=0):
     with storage.connect() as db:
-        return db.execute('SELECT id,period,text,created,model,source_hash,citations FROM briefings WHERE saved=1 ORDER BY created DESC,id DESC LIMIT ?',
-                          (max(1,min(int(limit),100)),)).fetchall()
+        return db.execute('SELECT id,period,text,created,model,source_hash,citations FROM briefings WHERE saved=1 ORDER BY created DESC,id DESC LIMIT ? OFFSET ?',
+                          (max(1,min(int(limit),100)),offset)).fetchall()
 
 
 def briefing_export(briefing_id,kind):
@@ -954,11 +954,10 @@ def briefing_export(briefing_id,kind):
 def reports_page():
     return ('<article><h2>Investigation reports</h2>'
             '<p>Security investigations and exposure assessments will appear here when provider integrations become available.</p>'
-            '<a href="/library?type=briefings">View saved briefings in the CVE Library</a></article>')
+            '</article>')
 
 
-def saved_briefings():
-    rows=briefing_history(100)
+def saved_briefings(rows):
     items=''
     for row in rows:
         text=(briefing_view.markdown(briefing_view.prepare(json.loads(row[6] or '[]')))
@@ -967,10 +966,13 @@ def saved_briefings():
     return '<h3>Saved briefings</h3><a href="/briefing">Generate a briefing</a>'+('<ol>'+items+'</ol>' if rows else '<p>No saved briefings yet.</p>')
 
 
-def saved_summaries():
+def summary_history(offset):
     with storage.connect() as db:
-        rows=db.execute("""SELECT title,publisher,url,action,model,coverage,text FROM saved_news_analysis
-                         ORDER BY created DESC LIMIT 100""").fetchall()
+        return db.execute("""SELECT title,publisher,url,action,model,coverage,text FROM saved_news_analysis
+                         ORDER BY created DESC,rowid DESC LIMIT 51 OFFSET ?""",(offset,)).fetchall()
+
+
+def saved_summaries(rows):
     out='<h3>Saved news summaries and analysis</h3>'
     for title,publisher,url,action,model,coverage,text in rows:
         out+=(f'<details><summary>{escape(title)} · {escape(action)}</summary>'
@@ -1008,7 +1010,7 @@ def news_card(row,detail=False):
         <h3>Local article analysis</h3>
         <strong role="status" data-coverage>Checking publisher access…</strong>
         <p>Ollama uses temporary text on this computer. Check the original publication before acting.
-        Only responses you save go into the CVE Library.</p>
+        Find saved responses under Watchlists → Saved news.</p>
         <form class="article-ai" method="post" action="/news/ai/analyze" autocomplete="off" data-id="{aid}">
         <label>Task <select name="action"><option value="summary">Generate summary</option>
         <option value="technical">Technical analysis</option>
@@ -1021,7 +1023,7 @@ def news_card(row,detail=False):
         <label>Ask a follow-up<input name="question" maxlength="1000" placeholder="Ask about this article"></label>
         <button disabled>Analyze</button></form>
         <div role="status" class="news-ai-result"></div>
-        <button type="button" data-save-analysis hidden>Save to CVE Library</button>
+        <button type="button" data-save-analysis hidden>Save analysis to Watchlists</button>
         </section>""" if detail else f'<a href="/news?article={aid}">AI analysis</a>'
     title_html=escape(title) if detail else f'<a href="/news?article={aid}">{escape(title)}</a>'
     summary=excerpt if detail else excerpt[:650]
@@ -1191,7 +1193,7 @@ def news_home(limit=3,trend='24h'):
         *overview.RESERVED]
     briefing_widget=overview.Widget('briefing-widget','Daily Intelligence Briefing','newspaper',12,body=summary,action=briefing_action)
     return ('<section class="overview" aria-label="Operations overview">'+briefing_widget.render()+''.join(cards)
-            +''.join(widget.render() for widget in widgets)+'</section>')
+            +'<div class="activity-panels">'+''.join(widget.render() for widget in widgets)+'</div></section>')
 
 
 
@@ -1259,21 +1261,25 @@ def news_page(args):
 def bookmark(c):
     saved=bool(storage.saved(c))
     action='<button name="remove" value="yes">Remove bookmark</button>' if saved else '<button>Bookmark CVE</button>'
-    return (f'<form method="post" action="/saved"><input type="hidden" name="id" value="{c}">{action}'
+    return (f'<form method="post" action="/bookmarks/cve"><input type="hidden" name="id" value="{c}">{action}'
             f'<a href="/export?id={c}&amp;format=md">Export Markdown</a>'
             f'<a href="/export?id={c}&amp;format=pdf">Export PDF</a></form>')
 
 
-def library(args):
+def saved_page_number(args):
     raw=args.get('p',['1'])[0]
-    pos=max(1,int(raw)) if re.fullmatch('[0-9]{1,6}',raw) else 1
+    return max(1,int(raw)) if re.fullmatch('[0-9]{1,6}',raw) else 1
+
+
+def saved_cves(args):
+    pos=saved_page_number(args)
     rows=storage.saved(offset=(pos-1)*50)
-    out=f'<article><h3>{len(rows)} saved on this page</h3>'
-    if not rows: out+='<p>No entries here. Open a CVE to save it.</p>'
+    out='<article><h2>Saved CVEs</h2>'
+    if not rows: out+='<p>No saved CVEs on this page. Open a CVE report and choose Bookmark CVE.</p>'
     for c,_ in rows:
         out+=entry(c,'Saved vulnerability','Open report ↗')
-    if pos>1: out+=f'<a href="/library?type=cves&amp;p={pos-1}">← Previous</a>'
-    if len(rows)==50: out+=f'<a href="/library?type=cves&amp;p={pos+1}">Next →</a>'
+    if pos>1: out+=f'<a href="/watchlists?view=cves&amp;p={pos-1}">← Previous</a>'
+    if len(rows)==50: out+=f'<a href="/watchlists?view=cves&amp;p={pos+1}">Next →</a>'
     return out+'</article>'
 
 
@@ -1374,7 +1380,7 @@ def sources_page():
 
 
 
-def watchlists_page(recent=False):
+def watchlist_matches_page(recent):
     with storage.connect() as db:rows=db.execute('SELECT id,name,kind,term,enabled FROM news_watchlists ORDER BY name').fetchall()
     out='<article><h2>Watchlists</h2><form method="post" action="/watchlists/add" class="news-filters"><label>Name<input name="name" maxlength="120" required></label><label>Match type<select name="kind">'+''.join(f'<option>{k}</option>' for k in ('Keyword','Vendor','Product','Organization','CVE','Category','Threat actor','Industry'))+'</select></label><label>Term<input name="term" maxlength="200" required></label><button>Add watch item</button></form>'
     out+='<ul>'+''.join(f'<li>{escape(name)} · {escape(kind)} · {escape(term)} · {"Enabled" if enabled else "Disabled"} <form method="post" action="/watchlists/toggle"><input type="hidden" name="id" value="{ident}"><input type="hidden" name="enabled" value="{0 if enabled else 1}"><button>Toggle</button></form></li>' for ident,name,kind,term,enabled in rows)+'</ul>'
@@ -1463,11 +1469,11 @@ def unified_search(args):
         'watchlists':("SELECT '/watchlists',name,term FROM news_watchlists WHERE instr(lower(name || ' ' || term),lower(:term)) ORDER BY name"),
         'saved':("""SELECT '/?id='||s.id,s.id,substr(coalesce(r.description,''),1,150) FROM saved s LEFT JOIN records r ON r.id=s.id
                    WHERE s.bookmarked AND instr(lower(s.id||' '||coalesce(r.description,'')),lower(:term))
-                   UNION ALL SELECT '/library?type=articles',publisher,title FROM news_articles
+                   UNION ALL SELECT '/news?article='||id,publisher,title FROM news_articles
                    WHERE bookmarked AND instr(lower(title||' '||excerpt),lower(:term))
-                   UNION ALL SELECT '/library?type=summaries',title,substr(text,1,150) FROM saved_news_analysis
+                   UNION ALL SELECT '/watchlists?view=news&kind=summaries',title,substr(text,1,150) FROM saved_news_analysis
                    WHERE instr(lower(title||' '||text),lower(:term))
-                   UNION ALL SELECT '/library?type=briefings','Briefing · '||period,substr(text,1,150) FROM briefings
+                   UNION ALL SELECT '/watchlists?view=news&kind=briefings','Briefing · '||period,substr(text,1,150) FROM briefings
                    WHERE saved AND instr(lower(text),lower(:term))"""),
     }
     with storage.connect() as db:
@@ -1496,16 +1502,44 @@ def unified_search(args):
 
 
 
-def library_page(args):
-    kind=args.get('type',['all'])[0]
-    out='<article><nav class="library-tabs" aria-label="CVE Library categories"><a href="/library?type=all">All saved</a><a href="/library?type=cves">Saved CVEs</a><a href="/library?type=articles">Saved articles</a><a href="/library?type=briefings">Briefings</a><a href="/library?type=summaries">News summaries</a></nav>'
-    if kind in ('all','cves'):out+='<h3>Saved CVEs</h3>'+library(args)
-    if kind in ('all','articles'):
-        out+='<h3>Bookmarked articles</h3>'+''.join(news_card(row) for row in news.list_articles(bookmarked=True,limit=50))
-    if kind in ('all','briefings'):out+=saved_briefings()
-    if kind in ('all','summaries'):out+=saved_summaries()
-    out+=directory('')
-    return out+'</article>'
+def watchlist_navigation(label, choices, selected):
+    links=[]
+    for key, title, url in choices:
+        current=' aria-current="page"' if key==selected else ''
+        links.append(f'<a href="{escape(url)}"{current}>{title}</a>')
+    return f'<nav class="library-tabs" aria-label="{label}">'+''.join(links)+'</nav>'
+
+
+def watchlists_page(args):
+    sections=(('matches','Watchlist matches','/watchlists'),
+              ('cves','Saved CVEs','/watchlists?view=cves'),
+              ('news','Saved news','/watchlists?view=news'))
+    view=args.get('view',['matches'])[0]
+    if view not in ('cves','news'):view='matches'
+    nav=watchlist_navigation('Watchlists views',sections,view)
+    if view=='matches':return nav+watchlist_matches_page(args.get('range')==['24h'])
+    if view=='cves':
+        return nav+saved_cves(args)+'<details><summary>Research source directory</summary>'+directory('')+'</details>'
+    kind=args.get('kind',['articles'])[0]
+    if kind not in ('summaries','briefings'):kind='articles'
+    filters=[(key,title,'/watchlists?view=news&kind='+key) for key,title in
+             [('articles','Bookmarked articles'),('summaries','Saved analyses'),('briefings','Saved briefings')]]
+    out=nav+'<article><h2>Saved news</h2>'+watchlist_navigation('Saved news filters',filters,kind)
+    page=saved_page_number(args)
+    offset=(page-1)*50
+    if kind=='articles':
+        rows=news.list_articles(bookmarked=True,limit=51,offset=offset)
+        content=''.join(news_card(row) for row in rows[:50]) or '<p>No bookmarked articles on this page. Bookmark a story in News Feed.</p>'
+    elif kind=='summaries':
+        rows=summary_history(offset)
+        content=saved_summaries(rows[:50])
+    else:
+        rows=briefing_history(51,offset)
+        content=saved_briefings(rows[:50])
+    base='/watchlists?view=news&amp;kind='+kind+'&amp;p='
+    if page>1:content+=f'<a href="{base}{page-1}">Previous</a> '
+    if len(rows)>50:content+=f'<a href="{base}{page+1}">Next</a>'
+    return out+content+'</article>'
 
 
 POLL_REPORT = """<script>
@@ -1561,15 +1595,11 @@ def render(path):
     elif route=='/settings/sources':
         body=settings_nav()+sources_page()
     elif route=='/watchlists':
-        body=watchlists_page(args.get('range')==['24h'])
+        body=watchlists_page(args)
     elif route=='/search':
         body=unified_search(args)
     elif route=='/threats':
         body=threats_page()
-    elif route=='/library':
-        body=library_page(args)
-    elif route=='/saved':
-        body=library(args)
     elif c:
         data,warnings,pending=lookup(c)
         body=''
@@ -1593,7 +1623,7 @@ def render(path):
         body=search(q,args) if q else (browse('',args) if any(k in args for k in (*filters,'sort')) else news_home(trend=args.get('trend',['24h'])[0]))
         if not q and any(k in args for k in (*filters,'sort')):
             body='<div class="cve-explorer"><p class="section-kicker">CVE EXPLORER · LOCAL SQLITE + NVD</p>'+body+'</div>'
-    heading = {'/search':'Search','/threats':'Threat Intelligence','/library':'CVE Library','/saved':'Saved CVEs','/ai-settings':'Settings · Local AI','/assistant':'Settings · Local AI','/settings/local-ai':'Settings · Local AI','/settings/integrations':'Settings · Integrations',
+    heading = {'/search':'Search','/threats':'Threat Intelligence','/ai-settings':'Settings · Local AI','/assistant':'Settings · Local AI','/settings/local-ai':'Settings · Local AI','/settings/integrations':'Settings · Integrations',
                '/news':'News Feed','/settings/sources':'Settings · Sources','/watchlists':'Watchlists','/reports':'Reports','/briefing':'Daily Briefing'}.get(route)
     if route=='/news' and args.get('article'):heading='Article detail'
     if not heading:
@@ -1709,7 +1739,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.handle_article_ai()
         if self.path.startswith('/news/source/') or self.path.startswith('/watchlists/'):
             return self.handle_news_post()
-        if (self.path!='/saved' or self.headers.get('Host')!=address or
+        if (self.path!='/bookmarks/cve' or self.headers.get('Host')!=address or
                 self.headers.get('Origin')!='http://'+address or
                 self.headers.get_content_type()!='application/x-www-form-urlencoded'):
             return self.send_error(403)
@@ -1725,7 +1755,7 @@ class Handler(BaseHTTPRequestHandler):
         except sqlite3.Error:
             return self.send_error(503,'Local database unavailable')
         self.send_response(303)
-        self.send_header('Location','/library?type=cves')
+        self.send_header('Location','/watchlists?view=cves')
         self.end_headers()
 
     def handle_news_post(self):
@@ -1816,7 +1846,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         request_path=self.path.partition('?')[0]
-        if self.headers.get('Host')!=address or request_path not in ('/','/feed','/saved','/report','/status','/library','/export','/ai-settings','/ai/status','/ai/cached','/news','/search','/threats','/news/status','/settings/sources','/settings/local-ai','/settings/integrations','/watchlists','/briefing','/briefing/export','/assistant','/reports'):
+        if self.headers.get('Host')!=address or request_path not in ('/','/feed','/report','/status','/export','/ai-settings','/ai/status','/ai/cached','/news','/search','/threats','/news/status','/settings/sources','/settings/local-ai','/settings/integrations','/watchlists','/briefing','/briefing/export','/assistant','/reports'):
             return self.send_error(404)
         if request_path=='/news/status':
             return self.send_json(news_sync.public_status(news_sync.manager.status()))

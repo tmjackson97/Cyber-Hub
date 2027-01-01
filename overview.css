@@ -13,7 +13,8 @@
 .ops .query input,.ops .query button{padding-block:8px;font-size:13px}
 .ops .query button{padding-inline:14px}
 .overview{--gap:clamp(12px,.86vw,16px);display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap)}
-.overview>*{grid-column:span var(--span);grid-row:span var(--rows,1);min-width:0;
+.activity-panels{display:contents}
+.overview-metric,.widget{grid-column:span var(--span);grid-row:span var(--rows,1);min-width:0;
   background:#0e1b2b;border:1px solid #26394c;border-radius:8px;margin:0}
 .overview a{margin:0;text-decoration:none}
 .overview a:hover{color:var(--teal);background:#14293a}
@@ -176,3 +177,84 @@
 
 #briefing-widget .brief-exec{max-width:none}
 #briefing-widget .brief-exec p{font:inherit;line-height:1.42;margin:0 0 .4em}
+
+/* Use spare desktop height for the operational cards below the briefing. */
+@media (min-width:1121px) {
+  .overview-metric > a { min-height:84px; padding:10px 15px }
+  .overview-metric .ring { width:46px }
+  .measure strong { font-size:22px }
+  .overview .widget:not(#briefing-widget) { padding:11px 15px }
+  .overview .widget:not(#briefing-widget) h2 { font-size:16px }
+  .overview :is(.overview-line,.vuln-line,.watch-hit,.topic-row) { font-size:14px }
+  #priorities .overview-line { min-height:44px }
+  #vulnerability-activity { grid-row:span 1 }
+  #vulnerability-activity .vuln-line { min-height:40px }
+  .topic-row { min-height:25px }
+}
+
+@media (min-width:1440px) and (min-height:900px) {
+  .overview-metric > a { min-height:clamp(96px,10.75vh,120px); padding:14px 22px }
+  .overview-metric .ring { width:62px }
+  .overview-metric .ring > svg:not(.meter) { width:26px; height:26px }
+  .measure { font-size:15px }
+  .measure strong { font-size:31px }
+  .overview .widget:not(#briefing-widget) { padding:clamp(12px,1.4vh,16px) 20px }
+  .overview .widget:not(#briefing-widget) header { min-height:28px; margin-bottom:6px }
+  .overview .widget:not(#briefing-widget) h2 { font-size:19px }
+  .overview .widget:not(#briefing-widget) h2 svg { width:19px; height:19px }
+  .overview :is(.overview-line,.vuln-line,.watch-hit,.topic-row,.widget-empty),
+  #source-health #news-sync strong { font-size:16px }
+  .overview :is(.measure,.overview-line,.vuln-line,.watch-hit,.topic-row,.health-line) small,
+  .vuln-line strong { font-size:13px }
+  #priorities .overview-line { min-height:clamp(48px,5.4vh,60px); padding-block:5px }
+  #vulnerability-activity .vuln-line { min-height:clamp(44px,4.8vh,54px) }
+  #source-health, #watch-activity { min-height:clamp(106px,11.5vh,128px) }
+  .health-line .ring { width:46px }
+  #topics .topic-row { min-height:clamp(28px,3vh,34px) }
+}
+
+/* Use ordinary document flow below wide desktop widths. The panel group then
+   participates directly in the existing responsive twelve-column grid. */
+@media screen and (min-width:90em) {
+  main.ops {
+    block-size:100dvh;
+    display:grid;
+    grid-template-rows:max-content minmax(0,1fr) max-content;
+  }
+  .ops > .overview {
+    min-block-size:0;
+    grid-template-rows:max-content max-content minmax(0,1fr);
+  }
+  .overview > .activity-panels {
+    grid-column:1 / -1;
+    display:grid;
+    grid-template-columns:inherit;
+    /* Reserve each row's own content height, then share only the surplus. */
+    grid-template-rows:repeat(3,auto);
+    align-content:stretch;
+    gap:inherit;
+  }
+  .ops .overview-metric > a { min-height:0; padding-block:8px }
+}
+
+/* Short desktop windows spend their space on records rather than card chrome. */
+@media screen and (min-width:90em) and (max-height:52em) {
+  .ops { padding-block:5px }
+  .ops .page-top { margin-bottom:4px }
+  .overview { row-gap:5px }
+  .ops .overview-metric > a { padding-block:4px }
+  .overview .activity-panels .widget { padding:5px 12px }
+  .activity-panels .widget header { min-height:21px; margin-bottom:1px }
+  #priorities .overview-line, #vulnerability-activity .vuln-line { min-height:0; padding-block:2px }
+  #topics .topic-row { min-height:19px }
+  #source-health #news-sync small { display:inline-block; margin:0 6px 0 0 }
+  .ops footer { margin-top:3px; padding-top:2px }
+}
+
+@media screen and (min-width:90em) and (max-height:42em) {
+  #briefing-widget:has(.brief-exec) { min-height:auto }
+  .ops .overview-metric .measure { grid-template-columns:auto 1fr; align-items:baseline; column-gap:8px }
+  .ops .overview-metric .measure small { grid-column:1/-1 }
+  .activity-panels #topics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:12px }
+  .activity-panels #topics header { grid-column:1/-1 }
+}

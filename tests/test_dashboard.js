@@ -146,7 +146,7 @@ async function refreshTest(){
 }
 refreshTest().catch(error=>{console.error(error);process.exitCode=1})
 
-// Model the overview's grid and vertical budget. Chrome measures actual boxes in verify_browser.py.
+// Check responsive columns here. The Chrome verifier measures vertical geometry.
 const opsCss=fs.readFileSync('overview.css','utf8')
 const feedCss=fs.readFileSync('dashboard.css','utf8')
 assert(opsCss.includes('repeat(12,minmax(0,1fr))'))
@@ -168,13 +168,4 @@ for(const [width,height] of widths){
   if(!desktop)continue
   const right=(available-11*gap)*5/12+4*gap
   assert(right>320)
-  const header=54+8,briefing=width>=1440?Math.min(230,Math.max(210,height*.1+120)):140,summary=95
-  const panelHeader=45
-  const priority=panelHeader+3*48
-  const sources=panelHeader+72,watch=panelHeader+1*29
-  const topics=panelHeader+5*26
-  const priorityBottom=padding+header+briefing+gap+summary+gap+priority
-  const bottom=padding+header+briefing+gap+summary+gap+Math.max(priority,sources+gap+watch)+gap+topics
-  assert(bottom<height)
-  console.log(width+'x'+height,'estimated priority bottom',Math.ceil(priorityBottom),'px, topic bottom',Math.ceil(bottom),'px')
 }

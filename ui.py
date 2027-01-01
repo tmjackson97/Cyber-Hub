@@ -30,7 +30,7 @@ NAV = (
     ('Home','/','house'), ('News Feed','/news','newspaper'),
     ('CVE Explorer','/?sort=new','shield-alert'), ('Threat Intelligence','/threats','globe'),
     ('Watchlists','/watchlists','star'),
-    ('CVE Library','/library','library'), ('Reports','/reports','chart-column'),
+    ('Reports','/reports','chart-column'),
     ('Settings','/settings/sources','settings'),
 )
 # Local Lucide assets. License and attribution in lucide/LICENSE.
@@ -50,8 +50,8 @@ LOGO = """<svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fil
 
 def shell(route,heading,query,body):
     params=parse_qs(query)
-    active={'/threats':'Threat Intelligence','/briefing':'CVE Library','/search':'Search',
-            '/news':'News Feed','/library':'CVE Library','/saved':'CVE Library','/ai-settings':'Settings',
+    active={'/threats':'Threat Intelligence','/briefing':'Watchlists','/search':'Search',
+            '/news':'News Feed','/ai-settings':'Settings',
             '/assistant':'Settings','/settings/local-ai':'Settings','/settings/integrations':'Settings',
             '/reports':'Reports','/settings/sources':'Settings',
             '/watchlists':'Watchlists'}.get(route,'CVE Explorer' if route=='/' and
@@ -62,6 +62,7 @@ def shell(route,heading,query,body):
         links+=f'<a href="{url}" aria-label="{name}"{current}>{icon(symbol)}<span>{name}</span></a>'
 
     overview=heading=='Cyber Hub Overview'
+    overview_style = (ROOT/'overview.css').read_text(encoding='utf-8') if overview else ''
     top=f'<h1>{heading}</h1>'
     glossary=HELP
     if overview:
@@ -73,7 +74,7 @@ def shell(route,heading,query,body):
              '<span id="system-state">Local</span></div>')
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="color-scheme" content="dark"><title>{heading} · Cyber Hub</title><style>{STYLE}{OVERVIEW_STYLE if overview else ''}</style></head><body>
+    <meta name="color-scheme" content="dark"><title>{heading} · Cyber Hub</title><style>{STYLE}{overview_style}</style></head><body>
     <aside id="sidebar"><div class="brand">{LOGO}<span>CYBER HUB</span></div><small class="tagline">Self-hosted cybersecurity news, vulnerability intelligence, and research.</small>
     <button type="button" id="toggle" aria-controls="side-links" aria-label="Collapse sidebar">{icon('panel-left-close')}<span>Collapse</span></button>
     <nav id="side-links" aria-label="Primary">{links}</nav>
@@ -90,6 +91,5 @@ def shell(route,heading,query,body):
     <footer>Cyber Hub uses public vulnerability data. NVD is not endorsing or certifying this application. Sources and timestamps appear with records.</footer></main></body></html>"""
 
 
-OVERVIEW_STYLE = (ROOT/'overview.css').read_text(encoding='utf-8')
 STYLE = (ROOT/'dashboard.css').read_text(encoding='utf-8')
 SCRIPT = (ROOT/'dashboard.js').read_text(encoding='utf-8')

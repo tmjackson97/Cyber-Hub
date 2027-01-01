@@ -228,7 +228,7 @@ class Watch(unittest.TestCase):
         self.assertEqual(len(history),1)
         self.assertEqual(history[0][1],'24h')
         self.assertEqual(json.loads(history[0][6])[0]['title'],'A security change')
-        self.assertIn('Saved briefings',w.library_page({'type':['briefings']}))
+        self.assertIn('Saved briefings',w.render('/watchlists?view=news&kind=briefings'))
         for kind,content_type,signature in (('md','text/markdown; charset=utf-8','# Cyber Hub Daily Briefing'),
                                              ('html','text/html; charset=utf-8','<!doctype html>'),('pdf','application/pdf','%PDF')):
             actual_type,data,filename=w.briefing_export(history[0][0],kind)
@@ -271,7 +271,7 @@ class Watch(unittest.TestCase):
         self.assertIn('CVE EXPLORER',w.render('/?sort=new'))
         self.assertIn('Alias matches',w.render('/?id=Log4Shell'))
         s.save('CVE-2020-1234','</textarea><script>')
-        self.assertNotIn('&lt;script&gt;',w.render('/saved'))
+        self.assertNotIn('&lt;script&gt;',w.render('/watchlists?view=cves'))
         with patch.object(w,'read',side_effect=TimeoutError()),patch.object(w,'last_failure',0):
             from concurrent.futures import wait
             w.lookup('CVE-2020-1234')
@@ -287,12 +287,12 @@ class Watch(unittest.TestCase):
         def request(origin):
             body=b'id=CVE-2020-1234&note=demo'
             sock=Mock()
-            sock.makefile.return_value=BytesIO((f'POST /saved HTTP/1.0\r\nHost: {w.address}\r\nOrigin: http://{origin}\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {len(body)}\r\n\r\n').encode()+body)
+            sock.makefile.return_value=BytesIO((f'POST /bookmarks/cve HTTP/1.0\r\nHost: {w.address}\r\nOrigin: http://{origin}\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {len(body)}\r\n\r\n').encode()+body)
             w.Handler(sock,('127.0.0.1',1),Mock())
             return sock.sendall.call_args_list[0].args[0]
         self.assertIn(b'403',request('example.com'))
         self.assertFalse(s.saved())
-        self.assertIn(b'303',request(w.address))
+        self.assertIn(b'Location: /watchlists?view=cves',request(w.address))
         self.assertEqual(s.saved(),[('CVE-2020-1234','')])
 
     def test_mcp(self):
@@ -540,20 +540,20 @@ class Watch(unittest.TestCase):
     def test_sidebar_and_help(self):
         import cve_watch as w
         import re, ui
-        for path,active in [('/','Home'),('/news','News Feed'),('/library','CVE Library'),('/reports','Reports'),('/settings/local-ai','Settings'),('/?sort=new','CVE Explorer'),('/?id=Windows','CVE Explorer')]:
+        for path,active in [('/','Home'),('/news','News Feed'),('/watchlists?view=cves','Watchlists'),('/reports','Reports'),('/settings/local-ai','Settings'),('/?sort=new','CVE Explorer'),('/?id=Windows','CVE Explorer')]:
             html=w.render(path)
             active={'/?sort=new':'CVE Explorer','/?id=Windows':'CVE Explorer'}.get(path,active)
             sidebar=html.split('<aside')[1].split('</aside>')[0]
             self.assertEqual(sidebar.count('aria-current="page"'),1)
             self.assertIn(f'aria-label="{active}" aria-current="page"',sidebar)
-            self.assertEqual(re.findall('href="([^"]+)"',sidebar),['/','/news','/?sort=new','/threats','/watchlists','/library','/reports','/settings/sources'])
+            self.assertEqual(re.findall('href="([^"]+)"',sidebar),['/','/news','/?sort=new','/threats','/watchlists','/reports','/settings/sources'])
             self.assertNotIn('<header>',html.split('<main')[0])
             self.assertIn('LOCAL',sidebar)
         with patch.object(w,'lookup',return_value=({'NVD':self.record()},[],[])):
             html=w.render('/?id=CVE-2026-00001')
         self.assertEqual(set(re.findall('data-help="([^"]+)"',html.replace('&amp;','&'))),set(ui.HELP))
         self.assertIn('windows_11',html)
-        self.assertIn('data-help="MITRE ATT&amp;CK"',w.render('/library'))
+        self.assertIn('data-help="MITRE ATT&amp;CK"',w.render('/watchlists?view=cves'))
 
     def test_collapsed_filters(self):
         import cve_watch as w

@@ -389,7 +389,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       articleBack.href=prior
       if(history.length>1)articleBack.onclick=e=>{if(!e.ctrlKey && !e.metaKey){e.preventDefault();history.back()}}
     }
-    if(!articleBack && ['/news','/search','/watchlists','/library','/threats','/'].includes(location.pathname) && !back){
+    if(!articleBack && ['/news','/search','/watchlists','/threats','/'].includes(location.pathname) && !back){
       sessionStorage.setItem('cve.lastResults',location.pathname+location.search)
     }
     const last=sessionStorage.getItem('cve.lastResults')
@@ -447,7 +447,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
       output.innerHTML='<small>Local AI · '+result.model+(result.segments>1?' · '+result.segments+' segments synthesized':'')+' · '+((Date.now()-start)/1000).toFixed(1)+'s</small>'+result.html
       token=result.token
       form.elements.namedItem('question').value=''
-      save.textContent='Save to CVE Library'
+      save.textContent='Save analysis to Watchlists'
       save.hidden=false
       save.disabled=false
     }catch(error){button.textContent='Retry analysis';output.setAttribute('data-error',error instanceof UserMessage?error.message:'Could not load the answer. Try again.')}
@@ -458,7 +458,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
     const selected=token
     try{
       await post('/news/article/save',{id,token:selected})
-      if(token===selected)save.textContent='Saved in CVE Library'
+      if(token===selected)save.textContent='Saved in Watchlists'
     }catch{
       if(token===selected){save.textContent='Save failed · check connection or regenerate';save.disabled=false}
     }
@@ -483,7 +483,7 @@ document.addEventListener('submit',async event=>{
   try{
     const response=await fetch('/briefing/generate',{method:'POST',body:new URLSearchParams(new FormData(form))})
     const result=await response.json()
-    out.textContent=response.ok?result.text+'\n\nSaved in CVE Library with source citations.':result.error
+    out.textContent=response.ok?result.text+'\n\nSaved in Watchlists with source citations.':result.error
   }catch{out.textContent='Could not generate the briefing. Check local Ollama and try again.'}
   finally{button.disabled=false}
 })

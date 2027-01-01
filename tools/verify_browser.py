@@ -45,14 +45,14 @@ window.addEventListener('load',()=>{
       card.querySelector('button').click()
       check(!$('#tip').hidden,'metric tooltip')
     }
-    check(!$('#notes') && !$('#theme') && !$('#side-links a[href="/saved"]'),'navigation')
+    check(!$('#notes') && !$('#theme') && $('#side-links a[href="/watchlists"]') && !$('#side-links a[href="/library"]'),'navigation')
     document.body.dataset.verified='passed'
   }catch(e){document.body.dataset.failure=e.message}
 })
 </script>""".replace("__METRIC_TEXT__",METRIC_TEXT)
 
 
-SIZES = [(1366,768),(1440,900),(1920,1080),(1024,768),(768,1024),(390,844),(320,568)]
+SIZES = [(1366,650),(1366,900),(1440,700),(1440,900),(1600,720),(1600,1000),(1920,760),(1920,960),(1920,1200),(1024,768),(768,1024),(390,844),(320,568)]
 
 HOME_CHECK = r"""<script>
 window.addEventListener('load',()=>{
@@ -63,19 +63,48 @@ window.addEventListener('load',()=>{
     const summaries=all('.overview-metric')
     check(summaries.length===4,'summary count')
     check(all('.overview-line').length===3 && all('.vuln-line').length===3,'activity limits')
-    check(all('.watch-hit').length===3 && all('.topic-row').length===5,'right widget limits')
+    check(all('.watch-hit').length===1 && all('.topic-row').length===5,'right widget limits')
     check(!all('.news-card,.news-filters').length,'feed duplication')
     check(document.documentElement.scrollWidth<=innerWidth,'page overflow')
-    const widgets=all('.overview>*')
+    const widgets=all('.overview .widget,.overview-metric')
     for(const w of widgets){
       check(w.scrollWidth<=w.clientWidth+1,'overflow in '+(w.id||w.innerText.slice(0,16)))
       check(box(w).width>0 && box(w).height>0,'visible widgets')
     }
     if(innerWidth>=1280){
       check(summaries.every(m=>box(m).top===box(summaries[0]).top),'one metric row')
-      for(const w of all('.overview-metric,#priorities,#source-health,#watch-activity,#topics')){
-        check(box(w).bottom<=innerHeight,'below fold '+w.id+' at '+innerWidth+'x'+innerHeight)
+      check(box(document.querySelector('#priorities')).right<=box(document.querySelector('#source-health')).left,'desktop columns')
+    }else if(innerWidth<=1120){
+      check(box(document.querySelector('#topics')).top>=box(document.querySelector('#vulnerability-activity')).bottom,'stacked widgets')
+    }
+    const main=box(document.querySelector('main.ops'))
+    document.body.dataset.viewport=innerWidth+'x'+innerHeight
+    document.body.dataset.homeHeight=main.height.toFixed(2)
+    const shell=document.querySelector('main.ops'), panels=shell.querySelector('.activity-panels')
+    if(matchMedia('(min-width:90em)').matches){
+      const footer=box(shell.querySelector('footer'))
+      check(main.height>=innerHeight-1 && main.bottom-footer.bottom<=8,'unused space below footer')
+      check(Math.abs(document.documentElement.scrollHeight-main.bottom)<=1,'unexpected page height')
+      for(const selector of ['#topics','#vulnerability-activity']){
+        const gap=footer.top-box(panels.querySelector(selector)).bottom
+        check(gap>=0 && gap<=12,'unused space below '+selector)
       }
+      check(document.documentElement.scrollHeight<=innerHeight+1,'desktop requires scrolling')
+      for(const card of widgets){
+        check(card.scrollHeight<=card.clientHeight+1,'vertical overflow in '+card.id)
+      }
+
+      // Add surplus to the shell and measure its recipient, independent of screen size.
+      const intro=[shell.querySelector('.page-top'),shell.querySelector('#briefing-widget'),...summaries,shell.querySelector('footer')]
+      const heights=intro.map(el=>box(el).height)
+      const before=box(panels).height
+      shell.style.blockSize=(main.height+100)+'px'
+      check(Math.abs(box(panels).height-before-100)<=1,'surplus did not reach activity panels')
+      check(intro.every((el,i)=>Math.abs(box(el).height-heights[i])<=1),'content-sized row grew')
+      shell.style.removeProperty('block-size')
+    }else{
+      check(getComputedStyle(shell).display==='block','narrow shell forced to viewport')
+      check(getComputedStyle(panels).display==='contents','narrow panel flow')
     }
     for(const m of summaries){
       const help=m.querySelector('.help')
@@ -100,7 +129,11 @@ def home_fixture():
     news.store_items('bleepingcomputer',[dict(title='Linux security update '+str(i),
         excerpt='Windows Google Apple GitHub',url='https://example.org/update/'+str(i),
         published=now.timestamp()-i-1) for i in range(4)])
-    app.persist_briefing('24h','fixture','sample','Daily summary '*24,[])
+    # Exercise the completed briefing at a normal narrative length, with a citation.
+    sentence='The fixture contains a security update for testing the daily briefing layout. '
+    narrative=(sentence*6).strip()+' [1]\n\n'+(sentence*6).strip()
+    app.persist_briefing('24h','fixture','sample',narrative,
+                         [dict(url='https://example.org/update/0',publisher='Fixture source',title='Security update')])
     return app.render('/')
 
 
@@ -129,7 +162,12 @@ def main():
                     reason = run.stdout.partition('data-failure="')[2].partition('"')[0]
                     print(name,width,height,'failed',reason or run.stderr[-300:] or 'browser did not run the checks')
                     return 1
-                print(name,width,height,'Chrome rendering checks passed')
+                if name=='Home':
+                    viewport=run.stdout.partition('data-viewport="')[2].partition('"')[0]
+                    height_css=run.stdout.partition('data-home-height="')[2].partition('"')[0]
+                    print(f'Home · CSS viewport {viewport} · rendered Home height {height_css}px')
+                else:
+                    print(name,width,height,'Chrome rendering checks passed')
     return 0
 
 

@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 
 import index_db
 import storage
+import diagnostics
 
 DAY = 86400000
 FLOOR = 567993600000  # 1988-01-01 UTC, before the first NVD publications
@@ -77,7 +78,7 @@ def step(fetch, now=None):
                 delay = max(delay,int(retry))
         if str(exc)=='Response too large':
             cursor['limit'] = max(1,params['resultsPerPage']//2)
-        cursor.update(error=type(exc).__name__+' '+str(getattr(exc,'code','')),
+        cursor.update(error='Temporarily unavailable',
                       failures=failures,retry=now+delay*1000)
         with storage.connect() as db:
             save(db,cursor)
@@ -108,6 +109,6 @@ def run(fetch):
             try:
                 delay = step(fetch)
             except Exception as exc:
-                print('NVD sync storage error:',type(exc).__name__,flush=True)
+                diagnostics.record('NVD update',exc)
                 delay = 60
             sleep(max(0,delay))

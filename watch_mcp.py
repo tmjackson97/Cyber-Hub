@@ -41,7 +41,7 @@ def dispatch(req):
         if version not in ('2024-11-05','2025-03-26','2025-06-18','2025-11-25'):
             version='2025-06-18'
         return dict(protocolVersion=version,capabilities={'tools':{}},
-                    serverInfo={'name':'cve-watch','version':'4.0'})
+                    serverInfo={'name':'cyber-hub','version':'5.0'})
     if method=='ping':
         return {}
     if method=='tools/list':

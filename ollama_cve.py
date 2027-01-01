@@ -1,6 +1,6 @@
 """Local Ollama transport adapted from the user-provided connector.
 
-No cloud fallback. Public CVE data only. Nothing returned is executed.
+No cloud fallback. Public CVE and temporary article context. Nothing returned is executed.
 """
 import http.client
 import json
@@ -77,7 +77,7 @@ def stream_chat(model,messages,keep_alive='2m',on_chunk=None):
         while True:
             line=response.readline()
             if not line:
-                break
+                raise RuntimeError('Ollama stream ended before completion')
             packet=json.loads(line)
             if packet.get('error'):
                 raise RuntimeError('Ollama generation failed')
@@ -87,6 +87,8 @@ def stream_chat(model,messages,keep_alive='2m',on_chunk=None):
                 if on_chunk:
                     on_chunk(chunk)
             if packet.get('done'):
+                if packet.get('done_reason')=='length':
+                    raise RuntimeError('Ollama reached the response limit. Try a narrower question.')
                 break
         answer=''.join(parts).strip()
         if not answer:

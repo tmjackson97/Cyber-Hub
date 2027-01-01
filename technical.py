@@ -128,6 +128,9 @@ def analysis(cve,nvd,cna,facts=None):
         '<p class="ai-progress" role="status"></p>'
         '<p class="ai-context"><small>Checking CVE context…</small></p>'
         '<div class="ai-result" aria-live="polite"><small>Generate on demand with your local Ollama model.</small></div>'
+        '<details><summary>Source evidence</summary><ul class="ai-evidence"></ul></details>'
+        '<details><summary>Analysis details</summary><p>Local model · temperature 0.1 · output limit 900 tokens. Evidence from available indexed and cached sources.</p></details>'
+        '<details><summary>Report analysis issue</summary><form class="ai-issue"><label>What should be reviewed?<input name="feedback" maxlength="1800" required></label><button>Save feedback locally</button></form></details>'
         '<details class="ai-chat"><summary>Ask AI about this CVE</summary>'
         '<div class="ai-history" aria-live="polite"></div>'
         '<form class="ai-question"><label>Follow-up question<input name="question" maxlength="1000" required></label><button>Ask</button></form>'
@@ -158,7 +161,7 @@ def analysis(cve,nvd,cna,facts=None):
     return (f'<section id="technical" class="technical-panel{layout}"><h3 class="technical-title">Technical Analysis · {cve}</h3>'
             '<div class="technical-grid">'+left+right+'</div><div class="technical-bottom">'+compare+
             '<section><h4>Patch verification</h4><p>Confirm the fixed version or update in the vendor advisory and verify the installed build on affected assets.</p></section>'
-            '<section><h4>Research notes</h4><a href="#notes">Open private notes ↓</a></section></div></section>')
+            '</div></section>')
 
 
 def local_ai(cve,description,model):

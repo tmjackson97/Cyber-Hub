@@ -19,16 +19,14 @@ def markdown(cve):
     scores=[m.get('cvssData',{}) for key in ('cvssMetricV40','cvssMetricV31','cvssMetricV30','cvssMetricV2') for m in metrics.get(key,[])]
     score=str(scores[0].get('baseScore','Unknown')) if scores else 'Unknown'
     status='Listed' if kev else ('Not listed in cached catalog' if storage.cached('kev')[0] else 'Catalog unavailable')
-    lines=[f'# {cve} research report','',f'Exported {datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")}','','## Overview','',
+    lines=[f'# Cyber Hub Research Report · {cve}','','Exported '+datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),'','## Overview','',
            f'- CVSS: {score}',f'- Published: {nvd.get("published","Unknown")}',f'- Modified: {nvd.get("lastModified","Unknown")}',
            f'- CISA KEV: {status}','',desc or 'Description unavailable.','',
            '## Sources','',f'- NVD: https://nvd.nist.gov/vuln/detail/{cve}',f'- CVE.org: https://www.cve.org/CVERecord?id={cve}','']
-    if saved:
+    if saved and (saved[0] or saved[1] or saved[2:] != ('New','Unreviewed')):
         note,tags,progress,remediation=saved
         lines+=['## Research notebook','',f'- Tags: {tags or "None"}',f'- Progress: {progress}',f'- Remediation: {remediation}',
                 '','### Notes','',note,'']
-    else:
-        lines+=['## Research notebook','','No saved notes.','']
     return '\n'.join(lines)
 
 

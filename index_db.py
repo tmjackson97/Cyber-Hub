@@ -168,6 +168,15 @@ def search(q='',order='new',page=1,**filters):
     if year:
         clauses.append('published>=? AND published<?')
         params.extend([year,year+'~'])
+    if filters.get('period') in ('24h','kev7d'):
+        from datetime import datetime,timedelta,timezone
+        now=datetime.now(timezone.utc).replace(tzinfo=None)
+        if filters['period']=='24h':
+            clauses.append('published>=? AND published<?')
+            params.extend([(now-timedelta(days=1)).isoformat(),now.isoformat()])
+        else:
+            clauses.append('r.id IN (SELECT id FROM products WHERE added BETWEEN ? AND ?)')
+            params.extend([(now.date()-timedelta(days=6)).isoformat(),now.date().isoformat()])
     if filters.get('severity') in SEVERITY:
         clauses.append(SEVERITY[filters['severity']])
     for field,condition in [('kev','r.id IN (SELECT id FROM products)'),('patch','patch=1')]:
@@ -176,12 +185,15 @@ def search(q='',order='new',page=1,**filters):
             if field=='kev':
                 clauses.append("EXISTS(SELECT 1 FROM cache WHERE key='kev')")
     where = ' WHERE '+' AND '.join(clauses) if clauses else ''
+    ordering=ORDERS.get(order,ORDERS['new'])
+    if filters.get('period')=='kev7d' and order=='new':
+        ordering='(SELECT added FROM products WHERE id=r.id) DESC,'+ordering
     with storage.connect() as db:
         db.execute('BEGIN')
         count = db.execute('SELECT count(*) FROM '+tables+where,params).fetchone()[0]
         page = max(1,min(page,(count+24)//25))
         rows = db.execute('SELECT r.id,published,score,substr(r.description,1,215),source,patch,'
                           'r.id IN (SELECT id FROM products) FROM '+tables+where+
-                          ' ORDER BY '+ORDERS.get(order,ORDERS['new'])+' LIMIT 25 OFFSET ?',
+                          ' ORDER BY '+ordering+' LIMIT 25 OFFSET ?',
                           [*params,25*(page-1)]).fetchall()
         return count,page,rows

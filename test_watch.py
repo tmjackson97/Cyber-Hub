@@ -1,5 +1,8 @@
 import tempfile
 import unittest
+import time
+import json
+import sqlite3
 from unittest.mock import patch
 from pathlib import Path
 import storage as s
@@ -23,6 +26,216 @@ class Watch(unittest.TestCase):
         self.assertEqual(s.cached('kev')[1],{'a':1})
         s.save('a',None)
         self.assertFalse(s.saved())
+
+    def test_news_schema_migration_and_preservation(self):
+        import news,source_registry
+        s.save('CVE-2020-1234','private note',tags='triage',progress='Reviewed',remediation='Verified')
+        s.init();s.init()
+        self.assertEqual(s.notebook('CVE-2020-1234'),('private note','triage','Reviewed','Verified'))
+        with s.connect() as db:
+            self.assertEqual(db.execute('select count(*) from news_sources').fetchone()[0],len(source_registry.registry()))
+            self.assertEqual(db.execute('pragma foreign_keys').fetchone()[0],1)
+            db.execute('PRAGMA foreign_keys=ON')
+            with self.assertRaises(Exception):db.execute("insert into news_articles(source_id,guid,title,url,retrieved,fingerprint) values('missing','x','x','https://example.org/x',1,'x')")
+            self.assertEqual(db.execute("select count(*) from sqlite_master where name='news_fts'").fetchone()[0],1)
+
+    def test_legacy_news_fts_publisher_column_migration_preserves_and_rebuilds(self):
+        import news,cve_watch as app
+        with tempfile.TemporaryDirectory() as td:
+            legacy=Path(td)/'legacy.sqlite3'
+            db=sqlite3.connect(legacy)
+            db.executescript('''
+              CREATE TABLE saved(id TEXT PRIMARY KEY,note TEXT,updated REAL);
+              INSERT INTO saved VALUES('CVE-2025-1234','preserve this research note',1.0);
+              CREATE TABLE news_sources(id TEXT PRIMARY KEY,name TEXT NOT NULL,url TEXT NOT NULL,category TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,custom INTEGER NOT NULL DEFAULT 0,etag TEXT NOT NULL DEFAULT '',
+                last_modified TEXT NOT NULL DEFAULT '',attempted REAL,success REAL,error TEXT NOT NULL DEFAULT '',article_count INTEGER NOT NULL DEFAULT 0);
+              INSERT INTO news_sources(id,name,url,category,enabled) VALUES('legacy','Legacy Publisher','https://example.org/feed','Research',1);
+              CREATE TABLE news_articles(id INTEGER PRIMARY KEY,source_id TEXT NOT NULL REFERENCES news_sources(id) ON DELETE CASCADE,
+                guid TEXT NOT NULL,title TEXT NOT NULL,url TEXT NOT NULL,excerpt TEXT NOT NULL DEFAULT '',published REAL,updated REAL,
+                retrieved REAL NOT NULL,author TEXT NOT NULL DEFAULT '',fingerprint TEXT NOT NULL,read_at REAL,bookmarked INTEGER NOT NULL DEFAULT 0,
+                UNIQUE(source_id,guid),UNIQUE(url));
+              CREATE VIRTUAL TABLE news_fts USING fts5(title,excerpt,publisher,content='news_articles',content_rowid='id',tokenize='unicode61');
+              CREATE TRIGGER news_ai AFTER INSERT ON news_articles BEGIN
+                INSERT INTO news_fts(rowid,title,excerpt,publisher)
+                VALUES(new.id,new.title,new.excerpt,coalesce((SELECT name FROM news_sources WHERE id=new.source_id),'')); END;
+              CREATE TRIGGER news_ad AFTER DELETE ON news_articles BEGIN
+                INSERT INTO news_fts(news_fts,rowid,title,excerpt,publisher)
+                VALUES('delete',old.id,old.title,old.excerpt,coalesce((SELECT name FROM news_sources WHERE id=old.source_id),'')); END;
+              CREATE TRIGGER news_au AFTER UPDATE ON news_articles BEGIN
+                INSERT INTO news_fts(news_fts,rowid,title,excerpt,publisher)
+                VALUES('delete',old.id,old.title,old.excerpt,coalesce((SELECT name FROM news_sources WHERE id=old.source_id),''));
+                INSERT INTO news_fts(rowid,title,excerpt,publisher)
+                VALUES(new.id,new.title,new.excerpt,coalesce((SELECT name FROM news_sources WHERE id=new.source_id),'')); END;
+              INSERT INTO news_articles(source_id,guid,title,url,excerpt,published,retrieved,fingerprint)
+                VALUES('legacy','old-1','Legacy migration story','https://example.org/old','Legacy searchable body',1,1,'old-fingerprint');
+            ''')
+            db.commit();db.close()
+            with patch.object(s,'DB',legacy):
+                s.init()
+                with s.connect() as migrated:
+                    cols={row[1] for row in migrated.execute('PRAGMA table_info(news_articles)')}
+                    self.assertIn('publisher',cols)
+                    for fts_name,content_name,indexed_columns in (
+                            ('news_fts','news_articles',{'title','excerpt','publisher'}),
+                            ('documents','records',{'id','description','platforms'})):
+                        sql=migrated.execute('SELECT sql FROM sqlite_master WHERE name=?',(fts_name,)).fetchone()[0]
+                        self.assertIn("content='"+content_name+"'",sql)
+                        content_columns={row[1] for row in migrated.execute('PRAGMA table_info('+content_name+')')}
+                        self.assertLessEqual(indexed_columns,content_columns)
+                    self.assertEqual(migrated.execute('SELECT publisher FROM news_articles').fetchone()[0],'Legacy Publisher')
+                    self.assertEqual(migrated.execute("SELECT publisher FROM news_fts WHERE news_fts MATCH 'legacy*' LIMIT 1").fetchone()[0],'Legacy Publisher')
+                    self.assertEqual(migrated.execute("SELECT note FROM saved WHERE id='CVE-2025-1234'").fetchone()[0],'preserve this research note')
+                    migrated.execute("INSERT INTO news_fts(news_fts) VALUES('integrity-check')")
+                self.assertEqual(len(news.list_articles('legacy searchable')),1)
+                result=news.store_items('legacy',[{'guid':'new-1','title':'New publisher indexed story','url':'https://example.org/new','excerpt':'New story body','published':time.time()}])
+                self.assertEqual(result,(1,0))
+                with s.connect() as migrated:
+                    self.assertEqual(migrated.execute('SELECT count(*) FROM news_articles').fetchone()[0],2)
+                    self.assertEqual(migrated.execute("SELECT publisher FROM news_fts WHERE news_fts MATCH 'publisher*' LIMIT 1").fetchone()[0],'Legacy Publisher')
+                    migrated.execute("INSERT INTO news_fts(news_fts) VALUES('integrity-check')")
+                s.init()
+                with s.connect() as migrated:
+                    self.assertEqual(migrated.execute('SELECT count(*) FROM news_articles').fetchone()[0],2)
+                    self.assertIsNotNone(migrated.execute('SELECT 1 FROM cyberhub_migrations WHERE version=1').fetchone())
+                self.assertEqual(len(news.list_articles('publisher indexed')),1)
+                self.assertIn('New publisher indexed story',app.news_page({'range':['all']}))
+
+    def test_rss_atom_parse_dedupe_and_safe_storage(self):
+        import news
+        rss=b'''<?xml version="1.0"?><rss version="2.0"><channel><item><title>Critical CVE-2026-1234 update</title><link>https://example.org/story?utm_source=rss</link><guid>story-1</guid><pubDate>Wed, 31 Dec 2026 12:00:00 GMT</pubDate><description><![CDATA[<p>Patch details<script>alert(1)</script> now</p>]]></description></item></channel></rss>'''
+        items=news.parse_feed(rss,'https://example.org/feed.xml')
+        self.assertEqual(items[0]['url'],'https://example.org/story')
+        self.assertEqual(items[0]['excerpt'],'Patch details now')
+        self.assertEqual(news.cves_in(items[0]['title']+' '+items[0]['excerpt']),['CVE-2026-1234'])
+        news.source_upsert('test','Test Publisher','https://example.org/feed.xml','Test')
+        self.assertEqual(news.store_items('test',items),(1,0))
+        self.assertEqual(news.store_items('test',items),(0,1))
+        row=news.list_articles('critical cve',limit=10)
+        self.assertEqual(len(row),1);self.assertIn('Test Publisher',row[0][-1])
+        aid=row[0][0];news.mark(aid,read=True,bookmark=True)
+        self.assertIsNotNone(news.article_flags(aid)[0])
+        self.assertEqual(news.article_flags(aid)[1],1)
+        self.assertEqual(len(news.list_articles(unread=True)),0)
+        self.assertEqual(len(news.list_articles(bookmarked=True)),1)
+        atom=b'''<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Research update</title><id>tag:example.org,2026:1</id><link rel="alternate" href="/research"/><updated>2026-12-31T12:00:00Z</updated><summary>Technical analysis</summary></entry></feed>'''
+        self.assertEqual(news.parse_feed(atom,'https://example.org/feed')[0]['url'],'https://example.org/research')
+        with self.assertRaises(ValueError):news.parse_feed(b'<!DOCTYPE x [<!ENTITY y "z">]><rss/>','https://example.org/feed')
+        with self.assertRaises(ValueError):news.parse_feed(b'<rss><broken></rss>','https://example.org/feed')
+
+    def test_news_private_destinations_and_source_registry_dedup(self):
+        import news,source_registry
+        for url in ('http://127.0.0.1/feed','http://169.254.169.254/latest/meta-data','file:///etc/passwd','https://user@example.org/feed'):
+            with self.assertRaises(ValueError):news.canonical_url(url)
+        def private(*args,**kwargs):return [(None,None,None,None,('10.0.0.8',0))]
+        with self.assertRaises(ValueError):news.validate_public_destination('https://internal.example/feed',private)
+        rows=source_registry.registry()
+        names=[row.name for row in rows]
+        self.assertEqual(len(names),len(set(names)))
+        microsoft=next(row for row in rows if row.name=='Microsoft Security Response Center')
+        self.assertIn('Vendor security advisories',microsoft.category)
+        self.assertFalse(any(row.status=='validated' for row in rows))
+
+    def test_news_filters_grouping_watchlists_and_cve_links(self):
+        import news,cve_watch as w
+        with s.connect() as db:idx.store(db,('CVE-2026-1234','2026-12-30',8.1,None,'known vendor affected product',set(),None,'NVD'))
+        news.source_upsert('source-a','Publisher A','https://a.example/feed','News')
+        news.source_upsert('source-b','Publisher B','https://b.example/feed','Research')
+        one={'guid':'a1','title':'Vendor Widget flaw CVE-2026-1234 patched','url':'https://a.example/a','excerpt':'Researchers describe Vendor Widget issue.' ,'published':time.time(),'updated':None,'author':'A'}
+        two={'guid':'b1','title':'Vendor Widget flaw CVE-2026-1234 fixed','url':'https://b.example/b','excerpt':'Researchers describe Vendor Widget issue.','published':time.time(),'updated':None,'author':'B'}
+        news.store_items('source-a',[one]);news.store_items('source-b',[two])
+        news.store_items('source-a',[{'guid':'malware','title':'Malware research note','url':'https://a.example/malware','excerpt':'Malware analysis details','published':time.time()-3*86400,'categories':['Malware']}])
+        row=news.list_articles('widget',limit=10)[0]
+        self.assertEqual(len(news.list_articles(source='source-b')),1)
+        self.assertEqual(len(news.list_articles(category='Vulnerabilities')),2)
+        self.assertEqual(len(news.list_articles(category=['Vulnerabilities','Malware'])),3)
+        self.assertEqual(len(news.list_articles(since=time.time()-2*86400,until=time.time()+1)),2)
+        groups=news.group_articles(86400)
+        self.assertTrue(any(group['coverage']==2 and group['cves']==['CVE-2026-1234'] for group in groups))
+        with s.connect() as db:db.execute("insert into news_watchlists(name,kind,term,created) values('widgets','Keyword','Widget',?)",(time.time(),))
+        self.assertTrue(news.match_watchlists(row[0]))
+        self.assertEqual(len(news.related_news('CVE-2026-1234')),2)
+        self.assertIn('CVE-2026-1234',w.news_card(row))
+        self.assertIn('News Feed',w.render('/news?category=Vulnerabilities'))
+        custom=w.news_page({'category':['Vulnerabilities','Malware'],'range':['custom'],
+                            'start':['2026-12-01'],'end':['2026-12-31']})
+        self.assertIn('name="start"',custom);self.assertIn('value="2026-12-01"',custom)
+
+    def test_news_source_failure_is_isolated_and_ai_cache_is_bounded(self):
+        import news,ai_service
+        news.source_upsert('bad','Bad feed','https://bad.example/feed','News',True)
+        with patch('news.fetch',side_effect=OSError('offline')):
+            result=news.sync_one('bad')
+        self.assertEqual(result['status'],'error')
+        health={row[0]:row for row in news.health()}
+        self.assertEqual(health['bad'][8],'connection')
+        news.source_upsert('local','Local test','https://example.org/feed','Test')
+        article={'guid':'local1','title':'Test article','url':'https://example.org/a','excerpt':'Permitted excerpt','published':time.time()}
+        news.store_items('local',[article])
+        with patch.object(ai_service,'model_status',return_value={'connected':False,'error':'offline'}):
+            with self.assertRaisesRegex(RuntimeError,'offline'):ai_service.news_analysis(1)
+
+    def test_news_source_requires_recent_dated_content_to_report_validation(self):
+        import news
+        now=time.time()
+        news.source_upsert('check','Feed under test','https://example.org/feed','Test',True)
+        def response(items):
+            return {'status':200,'url':'https://example.org/feed','payload':b'<rss/>','etag':'x','last_modified':''}
+        recent={'guid':'new','title':'Recent advisory','url':'https://example.org/new','published':now}
+        old={'guid':'old','title':'Old advisory','url':'https://example.org/old','published':now-120*86400}
+        with patch('news.fetch',return_value=response([recent])),patch('news.parse_feed',return_value=[recent]):
+            result=news.sync_one('check')
+        self.assertTrue(result['validated'])
+        row={item[0]:item for item in news.health()}['check']
+        self.assertEqual(row[10],'recent_content');self.assertIsNotNone(row[11])
+        news.source_upsert('oldfeed','Old feed','https://example.org/oldfeed','Test',True)
+        with patch('news.fetch',return_value=response([old])),patch('news.parse_feed',return_value=[old]):
+            result=news.sync_one('oldfeed')
+        self.assertFalse(result['validated'])
+        row={item[0]:item for item in news.health()}['oldfeed']
+        self.assertEqual(row[10],'stale_or_undated');self.assertIsNone(row[11])
+        news.source_upsert('empty','Empty feed','https://example.org/empty','Test',True)
+        with patch('news.fetch',return_value=response([])),patch('news.parse_feed',return_value=[]):
+            result=news.sync_one('empty')
+        self.assertEqual(result['status'],'error')
+        self.assertIsNone({item[0]:item for item in news.health()}['empty'][7])
+
+    def test_news_ai_cache_and_briefing_evidence(self):
+        import news,ai_service,cve_watch as w
+        self.enterContext(patch('article_reader.retrieve',return_value=('RSS excerpt only','')))
+        self.enterContext(patch.object(ai_service.ollama_cve,'verify_model'))
+        news.source_upsert('brief','Brief Publisher','https://example.org/feed','News')
+        news.store_items('brief',[{'guid':'brief-1','title':'A security change','url':'https://example.org/story','excerpt':'A permitted summary excerpt.','published':time.time()}])
+        with patch.object(ai_service,'model_status',return_value={'connected':True,'selected':'qwen2.5:7b'}), \
+             patch.object(ai_service.ollama_cve,'stream_chat',return_value='Defensive summary [1].') as infer:
+            first=ai_service.news_analysis(1,'summary','Beginner')
+            second=ai_service.news_analysis(1,'summary','Beginner')
+            self.assertEqual(first,second);self.assertEqual(infer.call_count,1)
+            first_chat=ai_service.news_analysis(1,'chat','Intermediate','What should defenders monitor?')
+            same_chat=ai_service.news_analysis(1,'chat','Intermediate','What should defenders monitor?')
+            other_chat=ai_service.news_analysis(1,'chat','Intermediate','Which products are affected?')
+            self.assertEqual(first_chat,same_chat);self.assertEqual(other_chat,first_chat)
+            self.assertEqual(infer.call_count,3)
+        self.assertIn('[1]',w.briefing_page({'period':['24h']}))
+        fake_lock=__import__('unittest').mock.Mock();fake_lock.acquire.return_value=True
+        with patch.object(w,'ollama_cve') as connector, \
+             patch.object(w.ollama_cve,'_lock',fake_lock), \
+             patch.object(w.ai_service,'model_status',return_value={'connected':True,'selected':'qwen2.5:7b'}), \
+             patch.object(w.ai_service,'settings',return_value=('qwen2.5:7b','2m')):
+            connector.stream_chat.return_value='Briefing [1].'
+            self.assertEqual(w.generate_briefing('24h'),'Briefing [1].')
+        history=w.briefing_history()
+        self.assertEqual(len(history),1)
+        self.assertEqual(history[0][1],'24h')
+        self.assertEqual(json.loads(history[0][6])[0]['title'],'A security change')
+        self.assertIn('Saved briefings',w.library_page({'type':['briefings']}))
+        for kind,content_type,signature in (('md','text/markdown; charset=utf-8','# Cyber Hub Daily Briefing'),
+                                             ('html','text/html; charset=utf-8','<!doctype html>'),('pdf','application/pdf','%PDF')):
+            actual_type,data,filename=w.briefing_export(history[0][0],kind)
+            self.assertEqual(actual_type,content_type)
+            self.assertTrue(data.startswith(signature.encode()))
+            self.assertIn('cyber-hub-briefing-',filename)
+        with self.assertRaises(ValueError):w.briefing_export(999,'md')
 
     def test_pages(self):
         s.publish('x',[(str(i),'',i or None,'',False) for i in range(26)])
@@ -50,17 +263,22 @@ class Watch(unittest.TestCase):
 
     def test_dashboard(self):
         import cve_watch as w
-        self.assertIn('Database status',w.render('/'))
+        home=w.render('/')
+        self.assertIn('Cyber Hub Overview',home)
+        self.assertNotIn('Search CVE ID',home)
+        self.assertIn('Source synchronization',home)
+        self.assertIn('Database status',w.render('/?sort=new'))
+        self.assertIn('CVE EXPLORER',w.render('/?sort=new'))
         self.assertIn('Alias matches',w.render('/?id=Log4Shell'))
         s.save('CVE-2020-1234','</textarea><script>')
-        self.assertIn('&lt;script&gt;',w.render('/saved'))
+        self.assertNotIn('&lt;script&gt;',w.render('/saved'))
         with patch.object(w,'read',side_effect=TimeoutError()),patch.object(w,'last_failure',0):
             from concurrent.futures import wait
             w.lookup('CVE-2020-1234')
             wait(w.reports['CVE-2020-1234'][1][1].values(),timeout=3)
             html=w.render('/?id=CVE-2020-1234')
             self.assertIn('timed out',html)
-            self.assertIn('&lt;/textarea&gt;',html)
+            self.assertNotIn('&lt;/textarea&gt;',html)
 
     def test_http(self):
         import cve_watch as w
@@ -75,7 +293,7 @@ class Watch(unittest.TestCase):
         self.assertIn(b'403',request('example.com'))
         self.assertFalse(s.saved())
         self.assertIn(b'303',request(w.address))
-        self.assertEqual(s.saved()[0][1],'demo')
+        self.assertEqual(s.saved(),[('CVE-2020-1234','')])
 
     def test_mcp(self):
         import subprocess, os, sys, json
@@ -121,7 +339,7 @@ class Watch(unittest.TestCase):
         for target in re.findall('href="#([^"]+)"',html):
             self.assertEqual(html.count(f'id="{target}"'),1)
         self.assertIn('1 to before 2',html)
-        self.assertLess(html.index('Apply updates'),html.index('Personal research notebook'))
+        self.assertLess(html.index('Apply updates'),html.index('Bookmark CVE'))
         self.assertIn('older cached data',html)
         self.assertIn('1 reference tagged as an exploit',html)
         self.assertIn('https://vendor.example/fix',html)
@@ -322,13 +540,14 @@ class Watch(unittest.TestCase):
     def test_sidebar_and_help(self):
         import cve_watch as w
         import re, ui
-        for path,active in [('/','Dashboard'),('/library','Library'),('/saved','Saved'),('/?id=Windows','Dashboard')]:
+        for path,active in [('/','Home'),('/news','News Feed'),('/library','CVE Library'),('/reports','Reports'),('/settings/local-ai','Settings'),('/?sort=new','CVE Explorer'),('/?id=Windows','CVE Explorer')]:
             html=w.render(path)
+            active={'/?sort=new':'CVE Explorer','/?id=Windows':'CVE Explorer'}.get(path,active)
             sidebar=html.split('<aside')[1].split('</aside>')[0]
             self.assertEqual(sidebar.count('aria-current="page"'),1)
             self.assertIn(f'aria-label="{active}" aria-current="page"',sidebar)
-            self.assertEqual(re.findall('href="([^"]+)"',sidebar),['/','/library','/saved','/ai-settings'])
-            self.assertNotIn('<header>',html)
+            self.assertEqual(re.findall('href="([^"]+)"',sidebar),['/','/news','/?sort=new','/threats','/watchlists','/library','/reports','/settings/sources'])
+            self.assertNotIn('<header>',html.split('<main')[0])
             self.assertIn('LOCAL',sidebar)
         with patch.object(w,'lookup',return_value=({'NVD':self.record()},[],[])):
             html=w.render('/?id=CVE-2026-00001')
@@ -399,8 +618,8 @@ class Watch(unittest.TestCase):
         s.save(c,'# Finding\n<do not render>',tags='windows, triage',progress='Researching',remediation='Planned')
         s.init()
         self.assertEqual(s.notebook(c),('# Finding\n<do not render>','windows, triage','Researching','Planned'))
-        html=w.notebook(c)
-        self.assertIn('&lt;do not render&gt;',html)
+        html=w.bookmark(c)
+        self.assertNotIn('&lt;do not render&gt;',html)
         self.assertIn('Export PDF',html)
         md=research_export.markdown(c)
         self.assertIn('# Finding',md)

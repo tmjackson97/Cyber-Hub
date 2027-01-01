@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 root = Path(__file__).resolve().parent
-files = [root / name for name in ('cve_watch.py', 'storage.py', 'index_db.py', 'sync_nvd.py','ui.py','dashboard.css','dashboard.js','technical.py','research_export.py','workspace.py','ai_service.py','ollama_cve.py','ai_routes.py','ai_ui.py','evidence.py')]
+files = [root / name for name in ('cve_watch.py', 'storage.py', 'index_db.py', 'sync_nvd.py','ui.py','dashboard.css','dashboard.js','technical.py','research_export.py','workspace.py','ai_service.py','ollama_cve.py','ai_routes.py','ai_ui.py','evidence.py','news.py','source_registry.py','news_sync.py','article_reader.py','diagnostics.py','overview.py','overview.css')]
 
 
 def snapshot():

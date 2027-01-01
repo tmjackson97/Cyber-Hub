@@ -1,14 +1,69 @@
-
-# Local CVE Watch state
-.env
-.env.*
+# Local vulnerability records, saved research notes, and model cache
+/data/
+/backup/
+*.sqlite
+*.sqlite3
+*.sqlite-*
 *.db
 *.db-*
-*.sqlite*
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
 *.pem
 *.key
-*.log
+*.p12
+*.pfx
+
+# Python and editor artifacts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.idea/
+.vscode/
+.DS_Store
+# Python
 __pycache__/
 *.pyc
+*.pyo
 .venv/
+venv/
+
+# Databases
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite*
+data/
+
+# Backups
+backup/
 backups/
+*.bak
+
+# Credentials
+.env
+.env.*
+*.pem
+*.key
+secrets/
+credentials.json
+
+# Logs
+*.log
+
+# Editors
+.vscode/
+.idea/
+
+# Private workspace state and downloaded content
+/cache/
+/article_cache/
+/article-cache/
+.aws/
+.codex/
+.agents/
+/DEVELOPMENT_PROGRESS.md

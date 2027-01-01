@@ -1,7 +1,7 @@
 # Cyber Hub
 
 Self-hosted cybersecurity news, vulnerability intelligence, and research. 
-Start with the operations overview, then follow stories into local article analysis and CVE reports. The application runs in a dark theme and stores data locally. See [publisher coverage](NEWS_SOURCE_VALIDATION.md).
+Start with the operations overview, then follow stories into local article analysis and CVE reports. The application runs in a dark theme and stores data locally. See [publisher coverage](docs/NEWS_SOURCE_VALIDATION.md).
 
 ## Quick start
 
@@ -23,7 +23,7 @@ Install Ollama separately, start its local service, and pull a model such as `qw
 
 ```sh
 python3 -m unittest -q
-node test_dashboard.js
+node tests/test_dashboard.js
 ```
 
 Node.js is needed only for the dashboard interaction test. The viewport test simulates geometry and interaction; it is not a pixel rendering test.
@@ -38,7 +38,7 @@ AI requests use local Ollama. Private notebook notes and credentials are not sen
 
 ## License and attribution
 
-The Cyber Hub application code in this repository is licensed under the MIT License. Vulnerability data and linked third party material remain under the terms of their respective providers. This repository does not include PoC Index source code or datasets. See `REPOSITORY_REVIEW.md` for the prior review and attribution notes. NVD and other data source names are used for identification; NVD does not endorse or certify Cyber Hub.
+The Cyber Hub application code in this repository is licensed under the MIT License. Vulnerability data and linked third party material remain under the terms of their respective providers. This repository does not include PoC Index source code or datasets. See `docs/REPOSITORY_REVIEW.md` for the prior review and attribution notes. NVD and other data source names are used for identification; NVD does not endorse or certify Cyber Hub.
 
 Navigation icons are bundled locally from [Lucide](https://github.com/lucide-icons/lucide). Keep the [Lucide and Feather notices](lucide/LICENSE) with redistributed assets.
 
@@ -54,7 +54,7 @@ For developers, Home-specific styles are in overview.css. The Widget declaration
 
 Search across articles, vendor advisories, vulnerabilities, KEVs, sources, watchlists and saved items. The News Feed opens to All time and Newest first. The Reset Filters link returns to those defaults and clears publisher and category selections. The feed supports multiple topics, publisher, time ranges, ordering, unread state, compact display and pagination. Explicit CVE mentions link to the existing reports. Watchlists are opt-in.
 
-**Settings → Source Management** lists feed health and article counts. Open **Source Details → Technical details** for the last attempt, last successful update, a plain-language reason and a suggested action. Seventeen built-in feeds are configured by default. The [source validation report](NEWS_SOURCE_VALIDATION.md) distinguishes synchronized feeds from manual entries. Existing untouched directory stubs are upgraded in place. **Enable all supported feeds** preserves individual opt-outs. Use the publisher row to re-enable an opted-out feed. **Test** checks a feed without subscribing or importing stories. You can also add a public RSS or Atom URL.
+**Settings → Source Management** lists feed health and article counts. Open **Source Details → Technical details** for the last attempt, last successful update, a plain-language reason and a suggested action. Seventeen built-in feeds are configured by default. The [source validation report](docs/NEWS_SOURCE_VALIDATION.md) distinguishes synchronized feeds from manual entries. Existing untouched directory stubs are upgraded in place. **Enable all supported feeds** preserves individual opt-outs. Use the publisher row to re-enable an opted-out feed. **Test** checks a feed without subscribing or importing stories. You can also add a public RSS or Atom URL.
 
 **Refresh News** starts a background refresh. The scheduler checks for missing data at startup and refreshes every 30 minutes by default while the application runs. Settings controls frequency and retention. Each publisher has independent retries and HTTP validators. Cached news remains usable offline. The dashboard shows progress during an update and keeps cached stories available. The updated count reflects each enabled feed’s most recent result, including checks that found no new items. A failed feed stays flagged until a successful refresh. Offline indicates connection failures across every enabled source. A connection test does not change the last refresh time.
 
@@ -76,20 +76,20 @@ CVE Library includes bookmarked CVEs, articles, explicitly saved news analysis a
 
 ## Verification on Ubuntu
 
-For a live check, keep Cyber Hub running and use a normal desktop terminal in the project directory. Run `/usr/bin/python3 -B verify_ubuntu.py`. This uses Ubuntu's optional PyGObject, GTK 3 and WebKit2 4.1 bindings. It checks the latest cached article URLs from five publishers, requests one short deterministic answer from a locally installed Qwen model and opens the running dashboard in an ephemeral WebKit browser window. It validates the Home overview, opens News Feed, follows a visible article link, checks the dark palette and sidebar, and opens CVE-2021-44228 to test metric cards and help. The browser closes when the checks finish. Publisher restrictions or partial coverage produce an incomplete result. No article text is printed.
+For a live check, keep Cyber Hub running and use a normal desktop terminal in the project directory. Run `/usr/bin/python3 -B -m tools.verify_ubuntu`. This uses Ubuntu's optional PyGObject, GTK 3 and WebKit2 4.1 bindings. It checks the latest cached article URLs from five publishers, requests one short deterministic answer from a locally installed Qwen model and opens the running dashboard in an ephemeral WebKit browser window. It validates the Home overview, opens News Feed, follows a visible article link, checks the dark palette and sidebar, and opens CVE-2021-44228 to test metric cards and help. The browser closes when the checks finish. Publisher restrictions or partial coverage produce an incomplete result. No article text is printed.
 
 Run from the project directory. Browser checks need Chrome or Chromium and permission to start its normal sandbox. A local article ID is the number after `/news?article=` in the address bar.
 
 ```sh
-python3 verify_news.py --cached
-python3 verify_news.py
-python3 diagnose_ai.py
-python3 verify_article.py
-python3 verify_article.py 123 --analyze
-python3 verify_browser.py
+python3 -m tools.verify_news --cached
+python3 -m tools.verify_news
+python3 -m tools.diagnose_ai
+python3 -m tools.verify_article
+python3 -m tools.verify_article 123 --analyze
+python3 -m tools.verify_browser
 ```
 
-Replace 123 with a current article ID. The default news verifier downloads enabled feeds into a temporary database. The cached check uses existing data. Use `python3 verify_news.py --sync` only with the dashboard stopped to refresh its actual database. The article verifier prints coverage and lengths without printing article text. The Chrome verifier renders Home and report fixtures at seven window sizes, checks for overflow and measures the desktop fold. The separate Node tests simulate nine viewports and estimate the layout budget.
+Replace 123 with a current article ID. The default news verifier downloads enabled feeds into a temporary database. The cached check uses existing data. Use `python3 -m tools.verify_news --sync` only with the dashboard stopped to refresh its actual database. The article verifier prints coverage and lengths without printing article text. The Chrome verifier renders Home and report fixtures at seven window sizes, checks for overflow and measures the desktop fold. The separate Node tests simulate nine viewports and estimate the layout budget.
 
 
 ## Review workflow
@@ -129,7 +129,7 @@ Start a new Codex session. The tools are read-only. `cached_search` takes a loca
 
 ## Verification
 
-Run `python3 -m unittest -v` here. Run `python3 benchmark.py` for a local SQLite and FTS integrity check, coverage breakdown and 100 warmed first-page searches per term on a private temporary database copy. Ensure enough temporary space for the database. Tests use temporary databases, simulated feeds, in-memory HTTP requests and a subprocess for MCP. The failure tests simulate offline and retry conditions. For a live check, launch the app, verify the catalog timestamp, search a product twice, then bookmark a CVE and confirm it survives a restart.
+Run `python3 -m unittest -v` here. Run `python3 -m tools.benchmark` for a local SQLite and FTS integrity check, coverage breakdown and 100 warmed first-page searches per term on a private temporary database copy. Ensure enough temporary space for the database. Tests use temporary databases, simulated feeds, in-memory HTTP requests and a subprocess for MCP. The failure tests simulate offline and retry conditions. For a live check, launch the app, verify the catalog timestamp, search a product twice, then bookmark a CVE and confirm it survives a restart.
 
 ## Report navigation
 
@@ -155,7 +155,7 @@ Use Home for the overview, News Feed for stories, CVE Explorer for advanced sear
 
 Search results keep sorting visible above the collapsible filters. A filter count indicates active constraints. In reports, the research library retains CVE-specific links. Hover over, focus, or tap a circular question mark for help. Click outside or press Escape to dismiss it. Add glossary entries in `ui.HELP` and place a `help_button(term)` beside the relevant label, outside links and labels.
 
-The page shell is in ui.py. Styles and interactions live in dashboard.css and dashboard.js. The server inlines these local assets. The development launcher watches all three. Run `node test_dashboard.js` for simulated viewport and event checks in addition to the Python suite. The Node checks exercise logic with simulated geometry and do not render pixels.
+The page shell is in ui.py. Styles and interactions live in dashboard.css and dashboard.js. The server inlines these local assets. The development launcher watches all three. Run `node tests/test_dashboard.js` for simulated viewport and event checks in addition to the Python suite. The Node checks exercise logic with simulated geometry and do not render pixels.
 
 ## PoC references on CVE reports
 
@@ -175,13 +175,13 @@ The PoC reference section includes a vetted, read-only mechanism summary and def
 
 Opening a CVE retains the current sidebar, search and report. The workspace includes source-attributed record details, affected products, defensive technical analysis, patch references, PoC evidence labels, detection considerations, remediation and related news. Missing CVSS vectors, affected versions, patch tags and verified detection rules are shown as unavailable. Source code is shown only when attributed to a verified defensive patch. The back link remembers the most recent search within the same browser tab.
 
-The notebook interface and note search have been retired. Existing private entries remain in SQLite. Review legacy exports before sharing them. Exports at `/export` create local Markdown or basic multipage PDF files containing the CVE summary, source links and saved notes. The PDF uses a standard built-in font, so non-ASCII characters are transliterated to question marks in that export. Markdown preserves Unicode. Neither export runs imported content. See [REPOSITORY_REVIEW.md](REPOSITORY_REVIEW.md) for the PoC Index architecture and licensing review.
+The notebook interface and note search have been retired. Existing private entries remain in SQLite. Review legacy exports before sharing them. Exports at `/export` create local Markdown or basic multipage PDF files containing the CVE summary, source links and saved notes. The PDF uses a standard built-in font, so non-ASCII characters are transliterated to question marks in that export. Markdown preserves Unicode. Neither export runs imported content. See [docs/REPOSITORY_REVIEW.md](docs/REPOSITORY_REVIEW.md) for the PoC Index architecture and licensing review.
 
 ## Technical Analysis evidence policy
 
 Technical Analysis uses verified vendor advisory summaries for CVE-2014-0160 (OpenSSL), CVE-2021-44228 (Apache Log4j), and CVE-2017-0144 (Microsoft SMBv1). It shows a short defensive bounds check excerpt from an OpenSSL patch with a link to the complete vendor commit. Other vendor changes are described at the behavior level with advisory links. For other CVEs, the panel uses CVE.org/NVD descriptions, affected product metadata, CWE values and source-tagged advisory links. It does not show code or assert a programming language or root cause without evidence. NVD-tagged links are labeled as such, not independently verified vendor fixes.
 
-The optional AI provider is **local Ollama**. The current endpoint is `http://127.0.0.1:11434/api/chat`; the model is selected on the AI Settings page and saved in SQLite. `CVE_WATCH_MODEL` is an optional startup preference. Run `python3 diagnose_ai.py` to check the local service without exposing credentials. AI output is labeled and should be checked against vendor sources.
+The optional AI provider is **local Ollama**. The current endpoint is `http://127.0.0.1:11434/api/chat`; the model is selected on the AI Settings page and saved in SQLite. `CVE_WATCH_MODEL` is an optional startup preference. Run `python3 -m tools.diagnose_ai` to check the local service without exposing credentials. AI output is labeled and should be checked against vendor sources.
 
 
 ## Local Ollama integration
@@ -221,7 +221,7 @@ Verify additional publisher feeds and article layouts, improve coverage reportin
 
 Threat Intelligence is a Coming Soon workspace for investigation integrations. Settings contains Source Management, Local AI and Integrations. The AI Assistant sidebar item has been removed. Contextual AI actions remain on CVEs, articles and briefings.
 
-To verify a real 24-hour briefing with the installed local model from the Ubuntu host, run `/usr/bin/python3 -B verify_daily.py`. This creates a saved briefing and prints only model, source count, duration and save status.
+To verify a real 24-hour briefing with the installed local model from the Ubuntu host, run `/usr/bin/python3 -B -m tools.verify_daily`. This creates a saved briefing and prints only model, source count, duration and save status.
 
 Daily briefing presentation groups explicit CVE mentions and closely matching incident headlines. The Home preview shows distinct priorities with small confidence badges and source labels. Expanded sections cap priorities at three and vulnerability and news items at five each. Source details stay behind an expandable citation list. Stored briefing records are preserved. Older evidence-only briefings are reformatted for display and export.
 

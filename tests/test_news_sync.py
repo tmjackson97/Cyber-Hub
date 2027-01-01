@@ -12,7 +12,7 @@ import news
 import news_sync
 import source_registry
 import storage
-import verify_news
+from tools import verify_news
 
 
 def feed(url,*validators):
@@ -133,7 +133,7 @@ class NewsSyncTests(unittest.TestCase):
         self.assertNotIn('.ops .page-top',app.render('/news'))
 
     def test_widget_caps_and_disclosure_matches(self):
-        import verify_browser
+        from tools import verify_browser
         home=verify_browser.home_fixture()
         self.assertIn('<strong>12</strong><span>Watchlist Activity',home)
         self.assertLessEqual(home.count('class="watch-hit"'),1)

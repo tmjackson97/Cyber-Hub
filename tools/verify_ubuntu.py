@@ -1,11 +1,11 @@
-"""Live host checks. Run with /usr/bin/python3 -B verify_ubuntu.py on the Ubuntu desktop."""
+"""Live host checks. Run with /usr/bin/python3 -B -m tools.verify_ubuntu on the Ubuntu desktop."""
 import json
 import re
 import socket
 from time import monotonic, sleep
 from urllib.parse import urlsplit
 
-from verify_browser import METRIC_TEXT
+from tools.verify_browser import METRIC_TEXT
 import article_reader
 import ollama_cve
 import storage

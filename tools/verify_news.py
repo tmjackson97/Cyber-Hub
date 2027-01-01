@@ -1,4 +1,4 @@
-"""Run from an Ubuntu terminal with python3 verify_news.py [--sync | --cached]."""
+"""Run from an Ubuntu terminal with python3 -m tools.verify_news [--sync | --cached]."""
 import argparse
 from html import escape
 from pathlib import Path

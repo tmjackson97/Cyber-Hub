@@ -1,4 +1,4 @@
-// Run with node test_dashboard.js. Simulate viewport geometry and delegated DOM events.
+// Run with node tests/test_dashboard.js. Simulate viewport geometry and delegated DOM events.
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),vm=require('node:vm')
 const code=fs.readFileSync('dashboard.js','utf8')
@@ -99,7 +99,7 @@ assert(css.includes('.compact #sidebar .local,.compact #sidebar .tagline{display
 assert(!/data-theme|prefers-color-scheme|gradient\(/.test(css+code))
 
 // Exercise the exact predicate embedded by both standalone browser verifiers.
-const predicate=fs.readFileSync('metric_check.js','utf8')
+const predicate=fs.readFileSync('tools/metric_check.js','utf8')
 const validCard=vm.runInNewContext('('+predicate+')')
 assert(validCard('EPSS','EPSS ?\n>99.99%\nFIRST','>99.99%'))
 assert(validCard('EPSS','EPSS ?\nUnknown\nFIRST','Unknown'))

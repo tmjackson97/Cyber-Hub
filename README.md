@@ -34,7 +34,9 @@ Each installation creates its own SQLite database at `data/watch.sqlite3` by def
 - **Settings → Source Management** lets you enable, test, and refresh feeds. Enabled feeds refresh every 30 minutes by default while Cyber Hub runs. Previously collected articles remain readable if a source is offline. See the [publisher coverage report](docs/NEWS_SOURCE_VALIDATION.md).
 
 ## Optional local AI
+Cyber Hub can use a local AI model for article analysis, CVE explanations, and daily intelligence briefings. Local AI is optional and the dashboard works without it.
 
+The current built-in integration uses Ollama, which lets you choose and run a compatible local model on your own computer. Cyber Hub does not bundle model files, weights, or AI API keys.
 Ollama is required only for local AI analysis and automatic daily intelligence briefings. Install Ollama separately, then choose and download a compatible local chat model that fits your hardware. The repository includes no models, model weights, or AI API key. Local inference needs no cloud AI account or key.
 
 Start Ollama on the same computer at `127.0.0.1:11434`. In **Settings → Local AI**, select your installed model and test the connection. You can then request analysis from an article or CVE report. With recent source data and a working model, Cyber Hub can prepare a daily briefing automatically. Check generated claims against the cited sources.

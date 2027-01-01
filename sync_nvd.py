@@ -1,5 +1,4 @@
 """One resumable NVD worker. A page and its next cursor commit together."""
-import fcntl
 import json
 from datetime import datetime, timezone
 from time import sleep, time
@@ -8,6 +7,7 @@ from urllib.parse import urlencode
 import index_db
 import storage
 import diagnostics
+from sync_lock import try_sync_lock
 
 DAY = 86400000
 FLOOR = 567993600000  # 1988-01-01 UTC, before the first NVD publications
@@ -100,10 +100,8 @@ def step(fetch, now=None):
 
 
 def run(fetch):
-    with open(str(storage.DB)+'.sync.lock','a') as lock:
-        try:
-            fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+    with try_sync_lock(str(storage.DB)+'.sync.lock') as acquired:
+        if not acquired:
             return
         while True:
             try:

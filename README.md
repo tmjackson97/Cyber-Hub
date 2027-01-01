@@ -5,15 +5,30 @@ Start with the operations overview, then follow stories into local article analy
 
 ## Quick start
 
-Requirements are Ubuntu 24.04 or another Linux system with Python 3.12+, SQLite compiled with FTS5, and network access for the public vulnerability feeds. No Python packages are required for the core application.
+Use Python 3.12 or newer with SQLite FTS5. The core dashboard uses the Python standard library. Internet access is needed to download news and vulnerability records.
 
 ```sh
 git clone https://github.com/tmjackson97/Cyber-Hub.git
 cd Cyber-Hub
-python3 dev.py
 ```
 
-Open `http://127.0.0.1:8765`. The first launch builds the local vulnerability index and can take time. The database and saved items stay in the ignored `data/` directory. To stop the server, press Ctrl+C. `python3 cve_watch.py --no-browser` starts the server without opening a browser.
+Choose the command for your shell. Run it in the project directory.
+
+| Platform | Start the dashboard | Development launcher | Verification status |
+| --- | --- | --- | --- |
+| Ubuntu 24.04 | `python3 cve_watch.py --no-browser` | `python3 dev.py` | Tested on Ubuntu. The latest lock revision passed native process tests. This revision’s HTTP startup check was restricted by the sandbox. |
+| macOS (Terminal) | `python3 cve_watch.py --no-browser` | `python3 dev.py` | Expected to work. Lock selection tested with a macOS mock. Native startup unverified. |
+| Windows (PowerShell) | `py -3 cve_watch.py --no-browser` | `py -3 dev.py` | Expected to work. Windows byte-range locking tested with a mock. Native startup unverified. |
+
+Open `http://127.0.0.1:8765` on the same computer. Stop the launcher with Ctrl+C. The first launch creates the SQLite database under `data/` and begins populating it in the background.
+
+### Startup troubleshooting
+
+- **Windows:** Check `py -3 --version`. If the Python launcher is missing, use `python --version` and substitute `python` when it identifies Python 3.12+. Keep the project and database in a writable local directory.
+- **macOS:** Check `python3 --version` in the terminal used to launch the app. If it selects an older system interpreter, use the path to your Python 3.12+ installation.
+- **Ubuntu:** Check `python3 --version` and use the same interpreter to verify FTS5. For any platform, run `python3 -c "import sqlite3; sqlite3.connect(':memory:').execute('CREATE VIRTUAL TABLE probe USING fts5(body)')"` (use `py -3` on Windows). Success exits silently. If the module is missing, select a Python distribution with FTS5 enabled.
+- **Port already in use:** Check for a running Cyber Hub instance before launching another. Only one dashboard can listen on the local port.
+- **Synchronization after an interruption:** The operating system releases the synchronization lock when its owner exits. The empty `.sync.lock` file can remain and should be left in place. Restarting resumes from the saved database cursor.
 
 ### Optional local AI
 

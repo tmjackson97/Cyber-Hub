@@ -467,7 +467,9 @@ def fact_rows(facts,field,empty='Not stated in loaded records'):
 
 def human_date(value):
     if not value: return 'Unavailable'
-    try: return datetime.fromisoformat(str(value).replace('Z','+00:00')).strftime('%b %-d, %Y')
+    try:
+        date = datetime.fromisoformat(str(value).replace('Z','+00:00'))
+        return f'{date:%b} {date.day}, {date:%Y}'
     except ValueError: return escape(str(value)[:32])
 
 

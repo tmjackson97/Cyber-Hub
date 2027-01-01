@@ -34,7 +34,7 @@ NAV = (
     ('Settings','/settings/sources','settings'),
 )
 # Local Lucide assets. License and attribution in lucide/LICENSE.
-ICONS = {path.stem:path.read_text() for path in (ROOT/'lucide/icons').glob('*.svg')}
+ICONS = {path.stem:path.read_text(encoding='utf-8') for path in (ROOT/'lucide/icons').glob('*.svg')}
 
 
 def icon(name):
@@ -90,6 +90,6 @@ def shell(route,heading,query,body):
     <footer>Cyber Hub uses public vulnerability data. NVD is not endorsing or certifying this application. Sources and timestamps appear with records.</footer></main></body></html>"""
 
 
-OVERVIEW_STYLE = (ROOT/'overview.css').read_text()
-STYLE = (ROOT/'dashboard.css').read_text()
-SCRIPT = (ROOT/'dashboard.js').read_text()
+OVERVIEW_STYLE = (ROOT/'overview.css').read_text(encoding='utf-8')
+STYLE = (ROOT/'dashboard.css').read_text(encoding='utf-8')
+SCRIPT = (ROOT/'dashboard.js').read_text(encoding='utf-8')

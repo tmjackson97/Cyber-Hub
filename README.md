@@ -1,7 +1,6 @@
 # Cyber Hub
 
-Self-hosted cybersecurity news, vulnerability intelligence, and research. Cyber Hub replaces the CVE Watch product name. The existing directory, Python module names, `data/watch.sqlite3`, `CVE_WATCH_DB`, launcher, and Codex MCP command remain compatible.
-
+Self-hosted cybersecurity news, vulnerability intelligence, and research. 
 Start with the operations overview, then follow stories into local article analysis and CVE reports. The application runs in a dark theme and stores data locally. See [publisher coverage](NEWS_SOURCE_VALIDATION.md).
 
 ## Quick start
